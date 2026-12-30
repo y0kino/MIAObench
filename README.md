@@ -84,9 +84,9 @@ Python 3.9+, standard library only for `reproduce_from_csv.py` and the table scr
 - `code/label_models2.py` — three-model annotation protocol for annotation quality validation.
 
 ```
- /\_/\                                   /\_/\
+ /\_/\                                  /\_/\
 ( -.- )  "so... did you check the judge?"  ( >.< )  "i did. i regret it."
- > ^ <                                     > ^ <
+ > ^ <                                      > ^ <
 ```
 
 > A cat's eye view of MIAObench: 30 judges, 5 rule baselines, 6,272 responses, and every one of them has an opinion. The cats have reviews too.
