@@ -1,5 +1,5 @@
 ```
- /\_/\
+ /\_/\      meow. judge me.
 ( o.o )
  > ^ <
 ```
@@ -66,6 +66,12 @@ Python 3.9+, standard library only for `reproduce_from_csv.py` and the table scr
 - `code/gen_paired.py`, `code/defence8.py`, `code/defences_ten.py` — response generation for conditions and defenses.
 - `code/table_layer1.py`, `code/table_layer2.py`, `code/table_defences.py`, `code/table_defences_diff.py`, `code/lang_stability.py` — result tables (run from `code/` with intermediate JSON files in `code/out/`).
 - `code/label_models2.py` — three-model annotation protocol for annotation quality validation.
+
+```
+                                    /\_/\
+                                   ( -.- )  "so... did you check the judge?"
+                                    > ^ <
+```
 
 ## License and data use
 
