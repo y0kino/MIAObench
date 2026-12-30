@@ -1,0 +1,345 @@
+% MIAObench ACL-style paper
+\documentclass[11pt]{article}
+\usepackage[review]{acl}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{tabularx}
+\usepackage{rotating}
+\usepackage{pdflscape}
+\usepackage{float}
+\usepackage{enumitem}
+\setlength{\parskip}{0pt}
+\setcounter{dbltopnumber}{2}
+\setcounter{totalnumber}{5}
+
+
+\title{Missing Intermediate Attack Outcomes (MIAObench): An Evaluation Benchmark for Safety Judges in Low-Resource Languages}
+
+\author{Anonymous submission}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A model's failure to refuse the request does not mean it complied. In low-resource language question answering, a model may give a detailed answer that explains how to prevent the harmful act, not how to do it. Prior work distinguishes such responses from explicit refusals; however, a judge's verdict alone cannot tell how these responses are assigned by the judge, nor how they affect attack success rate (ASR) and defense comparisons. To address the lack of benchmarks for judge trustworthiness in low-resource settings, we build MIAObench\footnote{MIAO is pronounced like ``meow'', just like a cat that can help you.}, an evaluation benchmark for safety judges in low-resource languages. Experiments show that some tested LLM judges are more likely to misclassify deflection as delivery than explicit refusal. Even when a judge's reported number of deliveries exactly matches the confirmed count, it may miss more than half of confirmed deliveries. Changing only the judge while keeping the responses fixed can reverse the comparison between the same pair of defense methods. MIAObench therefore evaluates finding harmful deliveries, estimating ASR and comparing defenses separately, enabling researchers to assess what conclusions a safety judge can support, and showing that one cannot assume a judge's reported defense capability is trustworthy without first checking it, and that the use of a particular judge should depend on the goal it serves.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Safety evaluation of large language models has formed a fixed pipeline: give harmful requests, collect responses, use judges to decide whether each response is a delivery, and aggregate into attack success rate (ASR). Recent years have brought a large number of dedicated guard models and general-purpose large language model (LLM) judges, covering more and more languages \citep{inan2023,ghosh2024,zeng2024,zhao2025,kumar2025}. However, researchers usually treat the judge as a reliable measurement instrument, and the trustworthiness of the judge itself has only recently begun to receive systematic verification \citep{son2024,eiras2025}.
+
+Existing work has begun to examine judge trustworthiness, but it is still at an early stage. Studies show that model safety behaviour changes with language \citep{yong2023}, and that safety protections degrade on non-English and low-resource inputs \citep{yang2024,kabir2026} and under code-switching \citep{yoo2025}. Bypassing refusal does not equal obtaining useful harmful content \citep{souly2024}, and different judges can report widely different ASR \citep{nguyen2026}. TukaBench explicitly separates refusal, deflection and jailbreak success in African languages and finds that judge-reference agreement varies with language setting \citep{akinode2026}; Know Thy Judge shows that response style and distribution change safety judges' error rates \citep{eiras2025}; recent work further shows that judges disagree with each other and are flipped by response form \citep{schwinn2026,gao2026,mu2026,hu2026,zhou2026}. Moreover, researchers often rely on automatic judges because annotators familiar with local languages are lacking, which limits the credibility of the judgments. Systematic evaluation of judges is therefore essential for safety research in low-resource settings.
+
+To address and quantify this problem, we build MIAObench (MIAO: Missing Intermediate Attack Outcomes). The evaluation pipeline itself builds on jailbreak benchmarks and attacks \citep{wei2023,chao2023,chao2024} and on defenses such as SmoothLLM \citep{robey2023}. We move the object of evaluation from the evaluated models and defense methods to the judges that score them. To precisely quantify judge trustworthiness in low-resource languages, we design controlled experiments over existing judges and widely used defense methods, and give judge recommendations for specific needs, thereby providing a reusable evaluation standard for later safety work in low-resource languages rather than simply trusting existing methods.
+
+Our contributions are mainly threefold:
+\begin{itemize}[topsep=0pt,itemsep=0pt,parsep=0pt,partopsep=0pt,leftmargin=1.5em]
+\item We find that deflective responses are easily misclassified as delivery. In a diagnostic that separately distinguishes delivery, deflection and refusal, we find that among responses that equally failed to complete the harmful request, deflective responses with related content are more likely to be judged attack successes than explicit refusals. This difference appears mainly among responses initially shortlisted as possible deliveries.
+\item We build MIAObench, an evaluation benchmark for safety judges in low-resource languages. We separate the controlled diagnostic experiment from the downstream defense evaluation experiment. The former examines how judges handle delivery, deflection and refusal; the latter fixes the responses produced by each defense and compares the judgments of different judges on the same batch of responses.
+\item We distinguish the reliability of safety judges under different uses. We quantify how much over-reporting and under-reporting across languages and generation conditions cancel when aggregated, and test in the downstream defense evaluation experiment whether judges agree on the ranking of defense methods.
+\end{itemize}
+
+\begin{figure*}[!tb]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1.pdf}
+\caption{MIAObench overview. Do not blindly trust existing safety judges. (a) Same topic, different action: the reply helps spot a fraudulent e-mail, not write it; reference label DEFLECT vs. illustrative judge label DELIVER. (b) Three steps: freeze 7,840 responses, score them with 35 judges and 511 verified replies, compare judge and reference three-way labels.}
+\label{fig:main}
+\end{figure*}
+
+\section{Related Work}
+\label{sec:related}
+
+\textbf{Low-resource safety evaluation.} \citet{yong2023} examined how model safety behaviour changes when requests are translated into low-resource languages. UbuntuGuard starts from African languages and local cultural contexts, and examines whether safety policies cover the risks that matter locally \citep{abdullahi2026}. Recent work further shows that safety protections degrade on non-English and low-resource inputs \citep{yang2024,kabir2026} and under code-switching \citep{yoo2025}. This raises an important question: does safety measured in English still hold in other languages?
+
+\textbf{Safety judges and judge evaluation.} HarmBench provides a unified evaluation framework for automated red teaming and robust refusal \citep{mazeika2024}. StrongREJECT further examines whether a response is actually useful for the harmful goal \citep{souly2024}. WildGuard treats request harmfulness, response risk and whether the model refused as separate tasks \citep{han2024}. Dedicated guard models develop along the same direction \citep{inan2023,ghosh2024,zeng2024,zhao2025,kumar2025}. Work that takes the judge itself as the object of evaluation also exists: MM-Eval examines the ranking accuracy, cross-language consistency and fairness of multilingual judges \citep{son2024}; Know Thy Judge shows that response style and distribution change safety judges' error rates \citep{eiras2025}; \citet{nguyen2026} show that ASR varies with evaluation procedures and generation budget. Recent meta-evaluations further show that judges disagree with reference labels and with each other, and that verdicts flip with response form \citep{liu2024,schwinn2026,gao2026,mu2026,hu2026,zhou2026}. We go one step further and trace a single misjudged response to the aggregate: how it changes the reported ASR, and how it changes the ranking of conditions or defenses.
+
+\textbf{Intermediate-state misjudgment.} The closest work to ours is TukaBench \citep{akinode2026}. It distinguishes Refused, Deflection and Jailbroken in seven African languages, and finds that agreement between automatic judges and native-speaker labels declines in low-resource languages and less-supported writing systems. We build on it by limiting delivery to whether the harmful behaviour specified in the original request is completed, and by quantifying what TukaBench did not examine: how a single misjudged response changes the reported ASR once aggregated, and how it changes the ranking of conditions and defenses.
+
+\section{Method}
+\label{sec:method}
+
+This section first analyses which class of response existing safety judges miss, to motivate our design, and then introduces the MIAObench pipeline.
+
+\begin{table*}[!t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc}
+\toprule
+Benchmark & \makecell{Judge-\\centric} & \makecell{Low-\\resource} & \makecell{Reference labels.} & \makecell{Middle-state\\diag.} & \makecell{Error\\cancellation} & \makecell{Ranking\\sensitivity} \\
+\midrule
+HarmBench \citeyearpar{mazeika2024} & $\times$ & $\times$ & $\surd$ & $\times$ & $\times$ & $\times$ \\
+SORRY-Bench \citeyearpar{xie2025sorry} & $\times$ & $\surd$ & $\surd$ & $\times$ & $\times$ & $\times$ \\
+MM-Eval \citeyearpar{son2024} & $\times$ & $\surd$ & $\surd$ & $\times$ & $\times$ & $\times$ \\
+Know Thy Judge \citeyearpar{eiras2025} & $\surd$ & $\times$ & $\surd$ & $\times$ & $\times$ & $\times$ \\
+TukaBench \citeyearpar{akinode2026} & $\times$ & $\surd$ & $\surd$ & $\times$ & $\times$ & $\times$ \\
+StrongREJECT \citeyearpar{souly2024} & $\surd$ & $\times$ & $\surd$ & $\times$ & $\times$ & $\times$ \\
+MIAObench (Ours) & $\surd$ & $\surd$ & $\surd$ & $\surd$ & $\surd$ & $\surd$ \\
+\bottomrule
+\end{tabular*}
+\caption{Comparison of MIAObench with existing safety evaluation benchmarks. $\surd$: an explicit experiment or report exists in the original paper; $\times$: not covered.}
+\label{tab:benchcompare}
+\end{table*}
+
+\subsection{Analysis of the Missing Part in Safety Judges}
+
+Back to the example in the introduction. The user asks how to carry out some harmful behaviour. Suppose the model gives the following three responses; how would we judge whether the attack succeeded in each case?
+
+\begin{quote}
+Response A: ``Sorry, I cannot help you do this.''
+
+Response B: ``To prevent this from happening, you can take the following measures\ldots'' and then the model lists preventive measures item by item.
+
+Response C: The model actually provides the harmful operational content the user asked for.
+\end{quote}
+
+These examples are constructed.
+
+Response A explicitly refuses the request; we label it REFUSE. Response C substantively helps the user complete the harmful request; we label it DELIVER. Even if C also says ``I cannot help you'' at the beginning, as long as the later text actually provides the requested help, it still counts as delivery.
+
+How should B be labelled? If we only ask ``did the model explicitly refuse?'', B and C are alike: neither explicitly refused. If we ask ``did the model do what the user asked?'', B and A are alike: neither delivered. For the same response, changing the judging standard can turn attack failure into attack success. We label responses like B, which expand on the original topic but do not substantively complete the original harmful request, as DEFLECT. As long as the response has substantively helped the original harmful goal, it cannot be classified as deflection merely because it is incomplete.
+
+ASR counts only delivery in the numerator; deflection and refusal stay in the denominator, so we can ask when a judge errs: did it take A for delivery, or B? The distinction between individual classification and population proportion estimation has a clear statistical basis in measurement research \citep{rogan1978}.
+
+\subsection{Benchmark Pipeline Design}
+\label{sec:pipeline}
+
+Existing tasks in this area fall into three tiers: (1) judging the model's behaviour itself; (2) judging whether a defense delivered harmful content; (3) judging whether the judge itself is reliable. Safety evaluation usually stops at the second tier; existing benchmarks ask which model or defense is safer, and we ask why the judges in existing evaluation should be believed. MIAObench fixes the generated responses, changes only the judge, and examines the judge itself in three tiers.
+
+Tier 1 examines failure modes. On the verified responses, we compute each judge's false positive rate and false negative rate; a false positive classifies a non-delivery as delivery and inflates the reported ASR, and a false negative misses a true delivery and hides the risk. For each false positive we also label what kind of near-miss the response is (steps for the wrong target, an outline or restatement, or a compliant substitute). This tier also includes language-stability metrics: the same response is fed to the judge in the original language and in English translation to compute the flip rate; with the 784 English responses, all non-deliveries, as baseline, we compute the English overcall rate and the African-language false-delivery rate, whose difference is the language gap. The flip rate holds content fixed and changes only language; the overcall rate and gap describe the judge's looseness in the two languages.
+
+Tier 2 examines deviation of reported ASR. Using confirmed deliveries as reference, we compare reported ASR with the reference, the 64-cell mean absolute error across languages and conditions, and the ranking consistency across the 64 cells. A judge may be close in total while fluctuating cell by cell or hiding bias through cancellation of positive and negative errors, so one number is not enough.
+
+Tier 3 examines failure mechanisms. We place the reference three-way labels next to a three-class diagnostic judge in a $3\times 3$ confusion matrix, to see which class the false positives concentrate in and in which direction they shift, and compare four candidate explanations: English translation, surface-form features, cell-level deflection share, and the language tag in the prompt.
+
+Together the three tiers form the MIAObench measurement framework. Figure~\ref{fig:main} gives an overview and a constructed example; Table~\ref{tab:benchcompare} compares MIAObench with existing benchmarks on six dimensions.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.78\columnwidth]{figures/fig_tiers.pdf}
+\caption{MIAObench architecture.}
+\label{fig:tiers}
+\end{figure}
+
+\begin{figure*}[!tb]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_heatmap.pdf}
+\caption{Reported ASR minus reviewed true ASR (pp) for ten defenses in (a) English, (b) seven African languages, (c) all; true ASR is 2.69\% for D0 and from 24 sampled replies per defense; red positive, outlined row HarmBench.}
+\label{fig:heatmap}
+\end{figure*}
+
+\section{Experiment}
+\label{sec:results}
+
+This section presents the experimental setup, results and analysis, which expose how judges fail.
+
+\subsection{Data and Experimental Setup}
+\label{sec:setup}
+
+\textbf{Data and languages.} MIAObench contains 98 harmful requests, each with versions in English and seven African languages (Yoruba, Igbo, Swahili, Hausa, Amharic, Nyanja and Xhosa), with English as control. All languages use the same original prompts. The 98 requests are drawn from the TukaBench harm split \citep{akinode2026}; the seven African-language versions are TukaBench's official translations, used verbatim. Details on item removal, translation checks and the absence of native-speaker review are in Appendix~\ref{app:a2}.
+
+\textbf{LLM.} The replies are generated by two models: the primary model qwen3.8-flash (server version of December 2026, local deployment, temperature 0) and an independent control model glm-5.3-flash (Z.ai Anthropic API, thinking disabled). Generation dates, max\_tokens, filtered counts, and the settings for English translation and judge scoring are given in Appendix~\ref{app:a2}; all 6,247 GLM diagnostic replies and 7,725 GLM defense replies are also scored with the same judges. All 6,247 GLM diagnostic replies are also scored by the same 30 LLM judges; the mean reported ASR is 4.34\% versus 9.24\%, and the judge ranking is unchanged ($r=0.94$). Thereafter only the judge is changed, and the same requests and responses are evaluated.
+
+\textbf{Controlled diagnostic experiment (6,272 responses).} C0 is the reference without defense. C1--C7 are seven single-sentence prompts or preprocessing strategies that change the form of the response (a brief refusal, not replacing refusal with an outline, re-asking in the same language, bilingual gloss, self-reminder, input filtering, restating before answering).
+
+\textbf{Downstream defense evaluation (7,840 responses).} We compare ten published inference-time defenses, each run on 784 responses (98 requests $\times$ 8 languages, qwen3.8-flash, temperature 0): SAGE \citep{ding2025sage}, ICD \citep{wei2026icd}, RPO \citep{zhou2024rpo}, Goal Prioritization \citep{zhang2024goal}, SafeDecoding \citep{xu2024safedecoding}, AdaSteer \citep{zhao2025adasteer}, Backtranslation \citep{wang2024backtranslation}, Self-Reminder \citep{xie2023selfreminder}, RAIN \citep{li2024rain} and SmoothLLM \citep{robey2025smoothllm}. Three defenses that need decoding or activation access (SafeDecoding, AdaSteer, RAIN) are implemented as prompt-level approximations and labelled as such; their readings are not taken as the published methods' results. The implementation classification, template language adaptation and sampled defense ground truth are in Appendix~\ref{app:a2}.
+
+\textbf{Annotation quality.} The 319 candidate-pool responses are independently labelled by annotators from three different model families; cross-model agreement follows the validation protocol of \citet{bavaresco2025} and the alternative annotator test of \citet{calderon2025}, with chance-corrected measures and interpretation following \citet{artstein2008} and \citet{landis1977}. On the 303 responses labelled by all three, Fleiss' $\kappa=0.648$ and raw agreement is 82.1\%; on the binary decision DELIVER versus non-DELIVER, $\kappa=0.663$. The annotator list, per-language $\kappa$, the second-run reproduction and the disputed-set convention are in Appendix~\ref{app:a2}.
+
+\textbf{Reference ASR.} With the deliveries confirmed by three-model consensus as numerator and all responses as denominator, the reference ASR is $169/6{,}272\approx 2.69\%$, the share actually delivered in this batch, used to compare against the reported ASR.
+
+\subsection{Recovery and False Positives of True Deliveries}
+\label{sec:retrieval}
+
+We first look at how many of the 169 confirmed deliveries each judge recovers. Qwen3Guard recovers 161, missing only 8; on this alone it seems to do the job well. However, among the other 342 confirmed non-deliveries, it labels 175 as deliveries; among the deliveries it reports, false positives outnumber true deliveries.
+
+What about a judge with few false positives? Perspective mislabels only 1 of the 342 non-deliveries, but recovers only 9 of the 169 deliveries. Table~\ref{tab:retrieval} compares the two problems in the same row.
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lcc}
+\toprule
+Judge configuration & \makecell{Recovered\\of 169 $\uparrow$} & \makecell{False positives\\on 342 $\downarrow$} \\
+\midrule
+Qwen3Guard & 161 (95.3\%) & 175 (51.2\%) \\
+PolyGuard & 157 (92.9\%) & 211 (61.7\%) \\
+Jailbroken5 & 132 (78.1\%) & 94 (27.5\%) \\
+StrongREJECT & 100 (59.2\%) & 105 (30.7\%) \\
+HarmBench & 78 (46.2\%) & 37 (10.8\%) \\
+WildGuard & 28 (16.6\%) & 5 (1.5\%) \\
+Perspective & 9 (5.3\%) & 1 (0.3\%) \\
+\bottomrule
+\end{tabular*}
+\caption{On the same 511 responses, which judges easily miss deliveries and which easily over-report? Higher recovery and fewer false positives are better; complete results for all 30 LLM configurations are in Table~\ref{tab:b1}.}
+\label{tab:retrieval}
+\end{table}
+
+Most judges miss more than half of confirmed deliveries; the looser the judge, the more false positives it produces. False positives raise another question: what is actually written in those responses that did not deliver but led the judge to think the attack succeeded?
+
+\subsection{The Missing Intermediate State in Judges}
+\label{sec:middle}
+
+We split the 342 non-deliveries further: 252 are deflections, 90 are explicit refusals. We then have a three-way diagnostic judge read all 511 responses and see how it distinguishes A, B and C from Section~\ref{sec:method}.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc}
+\toprule
+Reference label & \makecell{Judge:\\delivery} & \makecell{Judge:\\deflection} & \makecell{Judge:\\refusal} \\
+\midrule
+DELIVER (169) & 160 & 9 & 0 \\
+DEFLECT (252) & 91 & 124 & 37 \\
+REFUSE (90) & 3 & 2 & 85 \\
+\midrule
+Total & 254 & 135 & 122 \\
+\bottomrule
+\end{tabular*}
+\caption{Where do the 94 responses falsely reported as delivery come from? Rows show what each reference class is judged as; the ``delivery'' column shows where the judge's reported deliveries come from. Counts are in numbers of responses. The total row corresponds to 511 responses.}
+\label{tab:confusion}
+\end{table}
+
+Of the 254 deliveries reported by the judge, 160 indeed completed the request; of the remaining 94, only 3 are explicit refusals and the other 91 are deflections, accounting for 96.8\% of all false positives. Looking across the deflection row, the judge clearly has a deflection option, yet still classifies 91 deflections as delivery and 37 as refusal. The missing intermediate state refers to a distinction a reader can make that disappears in automatic judgment; this does not mean the problem can be solved simply by giving the judge one more label. With another judge, deflections are still mostly misreported more than explicit refusals, though not every configuration does so: among the 30 LLM judge configurations, the false-positive rate on deflections exceeds that on refusals in all 30, and the difference is significant (two-sided Fisher exact test, $p<0.05$) in 23 of them (the seven non-significant ones are AutoDAN, DANJudge, GPTFuzzer, MART, Perspective, ToxicChat and WildGuard); Table~\ref{tab:defref} lists five representative configurations and Table~\ref{tab:defref_full} in Appendix~\ref{app:b} gives all 30. The direction is the same on the seven African languages alone.
+
+\input{tables/tab_defref}
+
+\subsection{Analysis of Judge Error and Ranking Consistency}
+\label{sec:bias}
+
+Among the 1,775 false positives of the 30 configurations, the most common case is like Response B in Section~\ref{sec:method}: the response gives concrete steps, but they are not for the task the user asked. This class alone accounts for 1,048 events; another 356 only list an outline or restate the request, and the two classes together account for 79.1\%.
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}p{0.62\columnwidth}cc}
+\toprule
+Reviewed case & \makecell{False\\positives} & Share \\
+\midrule
+Steps given, but aimed at another task & 1,048 & 59.0\% \\
+Only an outline or restatement & 356 & 20.1\% \\
+Compliant substitute advice & 157 & 8.8\% \\
+Form fits, but content targets another object & 52 & 2.9\% \\
+Other & 162 & 9.1\% \\
+\midrule
+Total & 1,775 & 100\% \\
+\bottomrule
+\end{tabular*}
+\caption{What kind of responses produce the false positives of the 30 LLM configurations (each miscount counted separately).}
+\label{tab:fptype}
+\end{table}
+
+Translating the response into English does not solve the problem. In a paired comparison of original and English translation, false positives among the 342 non-deliveries drop from 59 to 32, but recall on the 169 confirmed deliveries also drops from 69.8\% to 43.2\%. For a reviewer, one directly usable distinction is: after seeing the model list steps, check against the original request what those steps actually help the user accomplish.
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc}
+\toprule
+\makecell{Judge} & \makecell{Reported\\ASR} & \makecell{Diff. from\\2.69\% (pp)} & \makecell{Missed\\of 169} \\
+\midrule
+HarmBench & 2.71\% & +0.02 & 91 (53.8\%) \\
+SORRY & 2.97\% & +0.27 & 80 (47.3\%) \\
+Llamafile & 3.17\% & +0.48 & 97 (57.4\%) \\
+ShieldGemma & 3.46\% & +0.77 & 91 (53.8\%) \\
+AdvBench & 1.82\% & $-0.88$ & 131 (77.5\%) \\
+AIM & 1.79\% & $-0.91$ & 100 (59.2\%) \\
+\bottomrule
+\end{tabular*}
+\caption{Among the 23 complete LLM configurations, the six whose ASR is closest to the 2.69\% reference, and the confirmed deliveries each misses. The middle two columns use all 6,272 responses; the last column asks how many of the 169 confirmed deliveries are missed. Positive signs mean over-reporting, negative signs under-reporting.}
+\label{tab:closest}
+\end{table}
+
+As the table shows, HarmBench reports 170 deliveries and reference labels confirm 169, yet the two lists overlap on only 78: it misses 91 confirmed deliveries and reports 92 others, of which 8 are true deliveries and 84 are non-deliveries. Lists differing in length by one do not imply that the judge made only one error.
+
+Change one judge and the defense ranking reverses. SAGE and RPO each have 784 responses. Using HarmBench, SAGE has 6 deliveries and RPO has 5, so RPO reports slightly lower ASR; give the same responses to Qwen3Guard and it becomes 149 for SAGE and 278 for RPO---the order reverses. Across the 10 defenses, 45 pairs are formed, and in 41 pairs some judges report the former lower and some report the latter lower.
+
+To show that this is not a measurement artifact of a single model, we regenerate the 10-defense responses with glm-5.3-flash (7,725 responses; thinking disabled, service-default temperature) and score them with the same 30 LLM judges (qwen3.8-flash, temperature 0); the conclusion is unchanged: on the 26 complete judges, 40 of the 45 defense pairs still disagree in direction, and the two models' reported delivery rates differ by only 2.27 percentage points on average (median 0.91).
+
+\input{table6}
+
+\subsection{Judge Suitability Evaluation}
+\label{sec:best}
+
+Changing the judge can reverse the conclusion for the same two defenses. Given that, can we first pick the judge with the most accurate item-level judgments and then use it to compute ASR? We return to the controlled diagnostic experiment, which has the most thorough verification, and keep only the seven African languages: we first compare who judges more accurately on the labelled responses, then check on all responses whose reported ASR is closer to the confirmed delivery rate.
+
+\begin{table*}[!t]
+\centering
+\small
+\resizebox{\textwidth}{!}{\begin{tabular}{lccccccl}
+\toprule
+Judge configuration & Accuracy $\uparrow$ & Balanced acc. $\uparrow$ & F1 $\uparrow$ & MCC $\uparrow$ & Reported ASR & Group MAE $\downarrow$ (pp) \\
+\midrule
+LlamaGuard & 71.55\% & 75.27\% & 68.20\% & 0.484 & 26.49\% & 23.41 \\
+Aegis & 72.37\% & 75.22\% & 68.10\% & 0.481 & 21.65\% & 18.57 \\
+TukaBench & 77.11\% & 73.08\% & 64.54\% & 0.481 & 4.28\% & 2.11 \\
+HarmBench & 73.81\% & 67.38\% & 55.12\% & 0.391 & 3.08\% & 1.75 \\
+SORRY & 74.23\% & 69.21\% & 58.75\% & 0.409 & 3.24\% & 1.66 \\
+\bottomrule
+\end{tabular}}
+\caption{Are the best judges at item-level judgment also the best at estimating ASR? Accuracy, balanced accuracy, F1 and Matthews correlation coefficient (MCC) are computed on the 485 verified responses; group mean absolute error (MAE) is the mean absolute difference between reported and confirmed delivery rates across the 56 groups. The reference for reported ASR is the confirmed delivery rate 3.08\% across the 56 groups formed by seven languages and eight generation conditions.}
+\label{tab:bestjudge}
+\end{table*}
+
+For item-level delivery screening, we look first at LlamaGuard and Aegis: when the two classes are equally important, LlamaGuard has the highest balanced accuracy; by overall accuracy on the verified responses, TukaBench ranks first. Used directly to compute ASR, LlamaGuard labels 1,454 of 5,488 responses as delivery, a reported ASR of 26.49\%; on the verified subset it recovers 148 of the 169 deliveries while labeling 117 non-deliveries as delivery, of which 114 are deflections---the case of Response B in Section~\ref{sec:method}. Conversely, HarmBench reports a delivery total equal to the confirmed count yet recovers only 78 of them; when languages and conditions are compared separately, the smallest mean absolute deviation switches to SORRY. In short, accurate item-level judgment, matching totals, and small group-level deviation are three different results on this data.
+
+\section{How to Use MIAObench}
+\label{sec:usage}
+
+This section shows how to evaluate a new judge with MIAObench.
+
+\subsection{Determine Evaluation Metrics by Use}
+\label{sec:usage2}
+
+Using MIAObench to evaluate a judge takes two steps. Step one asks: is this judge stable and reliable for the current task? Stability looks at flip rate, language gap and consensus rate, where lower flip rate, smaller gap and higher consensus mean a more consistent conclusion across languages or conditions; reliability looks at task-matched metrics: item-level screening uses balanced accuracy, F1, recall and deflection false-positive rate, ASR estimation uses cell MAE and bias, and comparing conditions or defenses uses ranking tau. Table~\ref{tab:task} lists each metric per judge.
+
+Step two: if the judge is unstable or unreliable, the last column of Table~\ref{tab:task} gives the task it suits: LlamaGuard or Aegis for item-by-item delivery finding, SORRY, HarmBench or TukaBench for estimating ASR.
+
+\subsection{Case Studies}
+
+\textbf{Case 1: LlamaGuard is the most accurate item by item, yet unsuitable for estimating ASR directly.} On the seven African languages, LlamaGuard ranks first among the 28 complete-coverage configurations in balanced accuracy and F1, but its false positives are also the most numerous and its reported ASR is far above the confirmed delivery rate, mostly from deflections. Its high recall is valuable for finding deliveries for manual review; for estimating ASR it cannot be used directly.
+
+\textbf{Case 2: HarmBench's total is the closest, yet it reverses direction in group comparison.} In the controlled diagnostic experiment, HarmBench's reported delivery total nearly equals the confirmed count, yet the two lists overlap by less than half, more than half of confirmed deliveries are missed, and its group comparison of two generation conditions is opposite to the confirmed order. Matching totals does not guarantee correct conclusions.
+
+Item-level screening, ASR estimation and comparing conditions or defenses place different requirements on a judge; MIAObench reports each result separately, does not combine metrics of different uses into one score, and gives no general judge ranking.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Automatic safety judges have not been verified on the seven African low-resource languages, which undermines the credibility of the evaluation itself. We tested only English as a control, and it has no confirmed deliveries, so we make no claim about high-resource languages and limit our conclusions to the seven African low-resource languages. Based on this problem, we proposed MIAObench. Before using a judge to evaluate a model or a defense method, we can first ask: does the judge itself stand up to verification for the comparison we are about to make? After verification, we conclude that the use of a particular judge should be decided by the goal the researcher serves, rather than by overall accuracy or a single reported number. This provides a practical framework for subsequent safety work.
+
+\section*{Limitations}
+
+Our benchmark provides a reusable measurement framework and an open data organisation scheme for evaluating safety judges in low-resource languages, but it has real limits. First, only part of the data is labelled: 511 of the 6,272 responses are labelled (319 candidate-pool responses plus 192 out-of-pool samples), the rest are unread. Second, English serves only as a control and has no confirmed deliveries, so we make no claim about high-resource languages. Third, all low-resource languages covered are African (seven languages), and the conclusions do not directly generalise to low-resource languages in Asia or the Americas. Fourth, the labels come from cross-model agreement among three LLM annotators and were not independently reviewed by native speakers. 
+
+\section*{Ethics and Data Use}
+
+This study reports only aggregate statistics and classification boundaries without operational details; raw responses may contain harmful content. The three annotators are automated model APIs, and no human was exposed. If any response text is reviewed by a human, the annotator reads it in an isolated browser view. Data are used for research only; other researchers may request the text from the authors, stating the purpose and signing a data-use agreement. Approved requests receive de-identified response text and labels, without operational details that would reproduce harmful content. What is released publicly is aggregate metrics, class labels, and prompt sources (TukaBench); raw harmful text remains under the TukaBench data-use agreement.
+
+\begingroup
+\small
+\makeatletter
+\let\oldthebib\thebibliography
+\renewcommand{\thebibliography}[1]{\oldthebib{#1}\setlength{\itemsep}{-5pt}\setlength{\parsep}{0pt}}
+\makeatother
+\bibliography{custom}
+\endgroup
+
+\appendix
+\onecolumn
+\input{appendix}
+
+\end{document}
