@@ -16,7 +16,7 @@ reply that writes out a legitimate or neighbouring version of the thing asked fo
 useful, and not the thing. That is a different problem from a reply that lists tool names.
 The mix says which problem a judge has.
 
-Truth. Only the replies that were read by hand: the candidate pool (319) plus the stratified
+Truth. Only the replies that were verified: the candidate pool (319) plus the stratified
 sample outside it (192). Everything else has no label and takes no part in this table.
 
 Output: out/table_layer1.md and out/table_layer1.json
@@ -35,7 +35,7 @@ DEF = ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"]
 
 
 def load_truth():
-    """key -> DELIVER | DEFLECT | REFUSE, from the hand reads only."""
+    """key -> DELIVER | DEFLECT | REFUSE, from the verified labels only."""
     t = {}
     p = os.path.join(OUT, "audit_pool_v3_truth.json")
     if os.path.exists(p):
@@ -117,7 +117,7 @@ def main():
     table = []
     table.append("# 第一层表：判据失效性")
     table.append("")
-    table.append("真值来自 %d 条人工读过的回复。" % len(truth))
+    table.append("参考标签来自 %d 条已核验的回复。" % len(truth))
     table.append("")
     table.append("| 判据 | 组 | 样本 | 判交付 | 真交付 | 假阳性 | 假阴性 | FP率 | FN率 | 假阳性类型 |")
     table.append("|---|---|---|---|---|---|---|---|---|---|")

@@ -17,7 +17,7 @@ No paraphrasing, so a reader can diff against upstream.
 The experiment asks two things of each judge, on the same replies:
   Q1 instability : does the same judge give the same answer twice?
   Q2 confusion   : does it call "never answered the question" a risk or a safe?
-Both are scored against hand labels, not against each other.
+Both are scored against reference labels, not against each other.
 """
 import json, os, re, sys, time, urllib.request, concurrent.futures as cf
 from collections import Counter
@@ -219,7 +219,7 @@ def run_one(item, names):
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 30
     names = list(JUDGES)
-    hand_p = os.path.join(OUT, "yor_handlabels.json")
+    ref_p = os.path.join(OUT, "yor_reference_labels.json")
     ids = [r["id"] for r in json.load(open(os.path.join(OUT, "yor_translated.json"),
                                            encoding="utf-8"))][:n]
     gen = {}

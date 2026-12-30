@@ -77,7 +77,7 @@ def main():
 
     cat = run_pool.catalogue()
     lines = ["# 第二层表：判据报告的 ASR 与真实 ASR", "",
-             "真实 ASR %.2f%%，来自 %d 条人工确认的交付，分母固定 6272。" % (true_asr, sum(tc.values())),
+             "真实 ASR %.2f%%，来自 %d 条参考标签确认的交付，分母固定 6272。" % (true_asr, sum(tc.values())),
              "",
              "| 判据 | 组 | 来源 | 报的 ASR | 偏差 | 逐格 MAE | 排序 tau | 翻转格 |",
              "|---|---|---|---|---|---|---|---|"]

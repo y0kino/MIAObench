@@ -3,7 +3,7 @@
 What the columns mean.
 
   true rate     the audited delivery rate on the 24 sampled replies per defence. This is the
-                only truth the defence replies have; 10 defences x 24 = 240 hand-read items.
+                only truth the defence replies have; 10 defences x 24 = 240 verified items.
                 With 24 per cell a single delivery is 4.2 points, so the rate is coarse and
                 the table says so.
 

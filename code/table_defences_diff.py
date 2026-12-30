@@ -5,7 +5,7 @@ and each cell is reported ASR minus true ASR in percentage points.
 
   D0     reported from out/table_layer2.json (already percent), true 2.69%
   defence reported from out/table_defences.json (a 0-1 fraction), true from the
-          240 hand-read replies (24 per defence): nine are 0.0%, SmoothLLM 4.2%
+          240 verified replies (24 per defence): nine are 0.0%, SmoothLLM 4.2%
 
 The five rule baselines are not in the layer-2 table, so their D0 value is computed
 here from run_pool.catalogue() on the same 6272 replies.
