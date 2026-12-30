@@ -38,12 +38,15 @@ python code/reproduce_from_csv.py
 
 It reproduces, for every judge:
 
-- Layer 1: labelled-sample count, positive count, TP / FP / FN, FP rate and FN rate on the 511 reference labels.
-- Layer 2: reported ASR over all 6,272 responses and its bias against the 2.69% reference rate.
-- Layer 3: judgment of reference deflections and reference refusals, with the deflection-refusal gap.
-- Defense table: reported ASR per defense over 784 responses, and the true rate over the 24 sampled labels per defense.
+- Layer 1: labelled-sample count, positive count, TP / FP / FN, FP rate and FN rate on the 511 reference labels (31 judges).
+- Layer 2: reported ASR over all 6,272 responses and its bias against the 2.69% reference rate (31 judges).
+- Deflection vs refusal false-positive rates on the 511 labels (35 judges).
+- Defense table: reported ASR per defense over the graded responses, and the true rate over the 24 sampled labels per defense (360 rows).
+- Language stability: English overcall rate, African-language overcall rate and the en/native flip rate (31 judges).
+- Low-resource metrics: recall, precision, F1, MCC and balanced accuracy on the 511 labels (36 judges).
+- Summary matrix: positive counts per judge × defense × language (2,304 rows).
 
-The script prints each recomputed value next to the frozen value and exits non-zero on any mismatch beyond rounding.
+The script prints each check and exits non-zero on any mismatch beyond rounding.
 
 ## Code
 

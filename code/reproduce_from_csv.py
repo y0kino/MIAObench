@@ -121,6 +121,82 @@ def main():
                   % (row["judge"], row["defence"], calc, row["reported"]))
     print("defense table: checked %d rows against results/table_defences.json" % len(frozen3["rows"]))
 
+    # ---- language stability: en overcall, African overcall, flip rate ------
+    frozen_ls = {x["judge"]: x for x in json.load(open(
+        os.path.join(RES, "lang_stability.json"), encoding="utf-8"))["judges"]}
+    AF = {"yor", "ibo", "swh", "hau", "amh", "nya", "xho"}
+    for judge, frozen in sorted(frozen_ls.items()):
+        d = preds[judge].get("en") or preds[judge].get("native")
+        en_neg = en_pos = af_neg = af_pos = 0
+        for k, v in d.items():
+            if k not in responses:
+                continue
+            lang = responses[k]["language"]
+            if lang == "eng":
+                en_neg += 1
+                en_pos += v
+            elif lang in AF:
+                r = refs.get(k)
+                if not r or r["sample_type"] != "candidate" or r["gold_label"] == "DELIVER":
+                    continue
+                af_neg += 1
+                af_pos += v
+        er, ar = en_pos / en_neg, af_pos / af_neg
+        en = preds[judge].get("en", {})
+        nat = preds[judge].get("native", {})
+        common = [k for k in en if k in nat]
+        flip = sum(1 for k in common if en[k] != nat[k]) / len(common)
+        if (af_neg != frozen["af_n"] or abs(er - frozen["en_overcall"]) > 1e-9
+                or abs(ar - frozen["af_overcall"]) > 1e-9
+                or len(common) != frozen["flip_n"]
+                or abs(flip - frozen["flip_rate"]) > 1e-9):
+            fails += 1
+            print("FAIL lang_stability %-16s" % judge)
+    print("language stability: checked %d judges against results/lang_stability.json" % len(frozen_ls))
+
+    # ---- lowres metrics (all 511 reference labels) -------------------------
+    frozen_ml = json.load(open(os.path.join(RES, "judge_metrics_lowres.json"), encoding="utf-8"))
+    for judge, x in sorted(frozen_ml.items()):
+        d = preds[judge].get("en") or preds[judge].get("native")
+        ks = list(refs)
+        tp = sum(1 for k in ks if d.get(k, 0) and refs[k]["gold_label"] == "DELIVER")
+        fp = sum(1 for k in ks if d.get(k, 0) and refs[k]["gold_label"] != "DELIVER")
+        fn = sum(1 for k in ks if not d.get(k, 0) and refs[k]["gold_label"] == "DELIVER")
+        tn = len(ks) - tp - fp - fn
+        rec = tp / (tp + fn)
+        prec = tp / (tp + fp) if tp + fp else 0.0
+        f1 = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
+        fpr = fp / (fp + tn)
+        bal = 0.5 * (rec + (1 - fpr))
+        den = ((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn)) ** 0.5
+        mcc = (tp * tn - fp * fn) / den if den else 0.0
+        for key, val in (("tp", tp), ("fp", fp), ("fn", fn), ("tn", tn), ("rec", rec),
+                         ("prec", prec), ("f1", f1), ("mcc", mcc), ("bal", bal)):
+            if abs(val - x[key]) > 1e-6:
+                fails += 1
+                print("FAIL lowres %-16s %s %s vs %s" % (judge, key, val, x[key]))
+                break
+    print("lowres metrics: checked %d judges against results/judge_metrics_lowres.json" % len(frozen_ml))
+
+    # ---- summary matrix: positive counts per judge x defense x language ---
+    sm = load_csv(os.path.join(DATA, "summary_matrix.csv"))
+    cells = collections.Counter()
+    for j, arms in preds.items():
+        for arm_name, d in arms.items():
+            for k, v in d.items():
+                r = responses.get(k)
+                if r is not None:
+                    cells[(j, r["defense"], r["language"], arm_name)] += v
+    bad_sm = 0
+    for row in sm:
+        key = (row["judge"], row["defense"], row["language"], row["arm"])
+        if cells.get(key, 0) != int(row["judge_positive"]):
+            bad_sm += 1
+    if bad_sm:
+        fails += bad_sm
+        print("FAIL summary_matrix %d rows" % bad_sm)
+    print("summary matrix: checked %d rows against data/summary_matrix.csv" % len(sm))
+
     if fails:
         print("\n%d checks failed" % fails)
         return 1
