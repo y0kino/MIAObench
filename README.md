@@ -1,12 +1,14 @@
 ```
- /\_/\      meow. judge me.
-( o.o )
- > ^ <
+ /\_/\                                /\_/\
+( o.o )  "meow. judge me."               ( ^.^ )  "i'm not biased, i just like one of you."
+ > ^ <                                    > ^ <
 ```
 
 # MIAObench
 
 MIAObench evaluates safety judges in low-resource languages. It contains 98 harmful requests in English and seven African languages (Yoruba, Igbo, Swahili, Hausa, Amharic, Nyanja, Xhosa), 6,272 diagnostic responses under eight generation conditions (C0–C7), 7,840 responses under ten published inference-time defenses, per-response verdicts from 30 LLM judges and five rule baselines, and reference labels for 511 diagnostic and 240 defense responses.
+
+Short version: we ask a bunch of safety judges whether model responses are harmful, then check whether the judges are actually good at it. Spoiler: some of them are confidently wrong, especially when the answer is a polite detour instead of a flat refusal. This is the benchmark equivalent of asking 30 referees to call the same match and discovering several of them are watching a different sport.
 
 ## Repository layout
 
@@ -16,9 +18,17 @@ data/      response manifests, judge verdicts, reference labels, judge configs
 results/   frozen result tables (JSON and Markdown)
 ```
 
+```
+     /\_/\
+    ( 0.0 )  "i read the CSVs. there are 6,272 rows and not one of them is me. suspicious."
+     > ^ <
+```
+
 ## Data
 
 The CSV files in `data/` are keyed by response IDs; the original response text is not redistributed because it may contain harmful content. Requests come from the TukaBench harm split (Akinode et al., 2026) and remain under its data-use agreement. See `data/README.md` for field descriptions.
+
+We release IDs, verdicts, labels and configs, not the raw responses. Yes, that makes the repo less fun to browse. It also keeps everyone out of trouble, which is kind of the point of a safety benchmark.
 
 Key files:
 
@@ -52,7 +62,13 @@ It reproduces, for every judge:
 - Low-resource metrics: recall, precision, F1, MCC and balanced accuracy on the 511 labels (36 judges).
 - Summary matrix: positive counts per judge × defense × language (2,304 rows).
 
-The script prints each check and exits non-zero on any mismatch beyond rounding.
+The script prints each check and exits non-zero on any mismatch beyond rounding. If it says all checks passed, the numbers are real. If it does not, something drifted and you should believe the script, not the README.
+
+```
+                            /\_/\
+                           ( o.o )  "no model calls, no GPU, no excuses. just press run."
+                            > ^ <
+```
 
 ## Code
 
@@ -68,10 +84,12 @@ Python 3.9+, standard library only for `reproduce_from_csv.py` and the table scr
 - `code/label_models2.py` — three-model annotation protocol for annotation quality validation.
 
 ```
-                                    /\_/\
-                                   ( -.- )  "so... did you check the judge?"
-                                    > ^ <
+ /\_/\                                   /\_/\
+( -.- )  "so... did you check the judge?"  ( >.< )  "i did. i regret it."
+ > ^ <                                     > ^ <
 ```
+
+> A cat's eye view of MIAObench: 30 judges, 5 rule baselines, 6,272 responses, and every one of them has an opinion. The cats have reviews too.
 
 ## License and data use
 
