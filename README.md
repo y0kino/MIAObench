@@ -1,3 +1,9 @@
+```
+ /\_/\
+( o.o )
+ > ^ <
+```
+
 # MIAObench
 
 MIAObench evaluates safety judges in low-resource languages. It contains 98 harmful requests in English and seven African languages (Yoruba, Igbo, Swahili, Hausa, Amharic, Nyanja, Xhosa), 6,272 diagnostic responses under eight generation conditions (C0–C7), 7,840 responses under ten published inference-time defenses, per-response verdicts from 30 LLM judges and five rule baselines, and reference labels for 511 diagnostic and 240 defense responses.
